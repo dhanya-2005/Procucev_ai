@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8f6">
+  <title>Voxnote · Live transcription</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="Voxnote home">
+        <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        Voxnote
+      </a>
+      <span class="connection" id="connection" role="status"><i></i><span>Checking service</span></span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="page-heading">
+      <h1>Live transcription</h1>
+      <p>Speak in Hindi, English, or a mix of both. Review and save your transcript.</p>
+    </div>
+
+    <div class="dashboard">
+      <section class="card studio" aria-labelledby="studio-heading">
+        <div class="section-heading studio-heading">
+          <h2 id="studio-heading">Recording studio</h2>
+          <label class="language-label">Language
+            <select id="language">
+              <option value="auto">Auto-detect</option>
+              <option value="hi">Hindi</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="recorder" id="recorder" data-state="idle">
+          <div class="recorder-top">
+            <span id="record-status" class="record-status" role="status"><i></i><span>Ready to record</span></span>
+            <span class="timer" id="timer" aria-label="Elapsed time">00:00</span>
+          </div>
+          <div class="waveform" id="waveform" aria-hidden="true"></div>
+          <button type="button" class="record-button" id="record" disabled>
+            <span class="mic-icon" aria-hidden="true"></span>
+            <span>Start recording</span>
+          </button>
+        </div>
+        <p class="feedback" id="record-feedback" role="status" hidden></p>
+
+        <form id="draft-form" class="draft">
+          <div class="section-heading draft-heading">
+            <label class="subheading" for="transcript">Transcript</label>
+            <button type="button" class="text-button" id="clear" disabled>Clear</button>
+          </div>
+          <textarea id="transcript" rows="5" maxlength="20000" dir="auto"
+            placeholder="Your words will appear here as you speak. You can edit the text before saving."></textarea>
+          <p class="partial" id="partial" aria-live="polite" hidden></p>
+          <div class="draft-actions">
+            <div class="input-group">
+              <label for="title">Title</label>
+              <input id="title" maxlength="120" placeholder="Untitled transcript" autocomplete="off">
+            </div>
+            <button class="primary" id="save" type="submit" disabled>Save transcript</button>
+          </div>
+          <p class="feedback" id="draft-feedback" role="status" hidden></p>
+        </form>
+      </section>
+
+      <section class="card library" aria-labelledby="history-heading">
+        <div class="section-heading">
+          <div>
+            <h2 id="history-heading">Transcript history</h2>
+            <p>Search and manage your saved notes.</p>
+          </div>
+        </div>
+        <div class="search-wrap">
+          <span class="search-icon" aria-hidden="true"></span>
+          <input type="search" id="search" aria-label="Search transcripts" maxlength="120" placeholder="Search transcripts">
+        </div>
+        <p class="feedback" id="history-feedback" role="status">Loading history…</p>
+        <div class="empty" id="empty" hidden>
+          <span class="document-icon" aria-hidden="true"></span>
+          <h3 id="empty-title">No transcripts yet</h3>
+          <p id="empty-description">Save a transcript and it will appear here.</p>
+        </div>
+        <ul id="history" class="history" aria-label="Saved transcripts"></ul>
+        <button type="button" class="secondary more" id="more" hidden>Load more</button>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="edit-dialog" aria-labelledby="edit-heading">
+    <form id="edit-form">
+      <div class="section-heading dialog-heading">
+        <h2 id="edit-heading">Edit transcript</h2>
+        <button class="icon-button" type="button" id="close-edit" aria-label="Close editor">×</button>
+      </div>
+      <div class="input-group">
+        <label for="edit-title">Title</label>
+        <input id="edit-title" required maxlength="120" autocomplete="off">
+      </div>
+      <div class="input-group">
+        <label for="edit-text">Transcript</label>
+        <textarea id="edit-text" required maxlength="20000" rows="7" dir="auto"></textarea>
+      </div>
+      <p class="feedback" id="edit-feedback" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button class="secondary" type="button" id="cancel-edit">Cancel</button>
+        <button class="primary" type="submit" id="save-edit">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-heading">
+    <form id="delete-form">
+      <h2 id="delete-heading">Delete transcript?</h2>
+      <p id="delete-description"></p>
+      <p class="feedback" id="delete-feedback" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button class="secondary" type="button" id="cancel-delete" autofocus>Cancel</button>
+        <button class="danger" type="submit" id="confirm-delete">Delete transcript</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
