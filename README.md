@@ -9,7 +9,11 @@ app_port: 7860
 
 # Voxnote
 
-Voxnote streams microphone audio to a self-hosted Faster-Whisper model and shows interim text while you speak. You can edit the final draft and save it to a relational database. The dashboard supports viewing, searching, editing, and deleting saved transcripts.
+Voxnote shows interim text while you speak in Hindi or English. You can edit the final draft and save it to a relational database. The dashboard supports viewing, searching, editing, and deleting saved transcripts.
+
+The Python app streams microphone audio to self-hosted Faster-Whisper. The browser deployment uses the same interface with a quantized Whisper model running in a Web Worker and a hosted Cloudflare D1 SQLite database for saved text. The first recording in the browser deployment downloads the public model weights. Audio processing stays in the browser and needs no inference API key.
+
+[Open the public Voxnote demo](https://voxnote-procucev-demo.curiousyak256.chatgpt.site/)
 
 ## Try it
 
@@ -41,20 +45,16 @@ docker run --rm -p 7860:7860 \
   voxnote
 ```
 
-## Deploy to Hugging Face Spaces
+## Deploy the Python app
 
-1. Create a **public** Hugging Face Space with the **Docker** SDK, a blank template, and **CPU Basic** hardware. [Create a Space](https://huggingface.co/new-space)
-2. In the Space, go to **Files → Add file → Create new file**. Name the file `Dockerfile`, paste the deployment file's entire contents, and commit. If the Space already has a `Dockerfile`, edit that file instead. This deployment file pulls a pinned revision of the public GitHub source. [Deployment Dockerfile](deploy/huggingface/Dockerfile)
-3. Wait for the Space to show **Running**. Open the standalone HTTPS app from **Embed this Space** so the browser can request microphone access. The initial model download may delay readiness. The standalone app's `/health` endpoint returns `{"status":"ok","model":"small"}` when it is ready.
+The root Dockerfile can run on a host that supports Python containers. Use an HTTPS origin and a host with enough memory for the selected Whisper model. The default app port is `7860`. After startup, `/health` returns the active model name.
 
-You can also push this repository's files directly to the Space's Git remote. The root README metadata and Dockerfile supply the app port and startup command.
-
-- **Persistent history** uses a PostgreSQL connection passed as the Space secret `DATABASE_URL`, or SQLite on a persistent disk. The default `sqlite:///data/voxnote.db` is useful for a demo. On an ephemeral Space filesystem it survives app restarts only when the underlying disk is retained.
+- **Persistent history** uses a PostgreSQL connection passed as `DATABASE_URL`, or SQLite on a persistent disk. The default `sqlite:///data/voxnote.db` persists for the lifetime of the underlying disk.
 - **PostgreSQL URL** example, with the provider's credentials and TLS settings supplied through secrets: `postgresql://user:password@host/database?sslmode=require`. On first boot the app creates the table and index.
 - **CPU inference** defaults to multilingual Whisper `small` with INT8 quantization, two inference threads per request, and two live sessions on one worker. Set `WHISPER_MODEL=base` on smaller CPU hosts. Control concurrency via `WHISPER_THREADS` and `MAX_LIVE_SESSIONS`.
 - **Public demos** should use HTTPS, preserve WebSocket upgrades on `/ws/transcribe`, and allow a long enough startup window for model initialization. Each recording is capped at two minutes.
 
-## How it works
+## How the Python app works
 
 1. The browser's AudioWorklet reads microphone input at 16 kHz, batches mono PCM16 samples into 100 ms frames, and sends them over a WebSocket. No audio is stored.
 2. FastAPI buffers the current utterance. The CPU model revisits short Mel spectrogram windows in a separate thread, with interim updates requested every 1.5 seconds while speech continues. Interim work can be skipped when the model is busy. A half-second pause, Stop, or a ten-second window boundary finalizes the utterance. The UI replaces each interim result and appends each final result once.

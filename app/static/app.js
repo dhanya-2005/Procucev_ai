@@ -1,3 +1,5 @@
+import { apiFetch, openTranscription, browserInference } from "./transport.js";
+
 const byId = (id) => document.getElementById(id);
 const record = byId("record");
 const recorder = byId("recorder");
@@ -25,6 +27,11 @@ let searchTimer;
 let editId;
 let deleteId;
 
+if (browserInference) {
+  byId("record-feedback").textContent = "The first recording downloads the speech model. Audio is processed in your browser.";
+  byId("record-feedback").hidden = false;
+}
+
 const heights = [9, 13, 10, 23, 19, 35, 25, 47, 35, 18, 29, 24, 47, 55, 34, 61, 43, 77, 59, 36, 50, 83, 49, 32, 48, 63, 32, 52, 36, 46, 27, 36, 20, 27, 17, 31, 17, 21, 12, 10, 7];
 for (const [index, height] of heights.entries()) {
   const bar = document.createElement("span");
@@ -48,7 +55,7 @@ async function request(path, method = "GET", data) {
   }
   let response;
   try {
-    response = await fetch(path, options);
+    response = await apiFetch(path, options);
   } catch {
     throw new Error("Could not reach the service. Check your connection and try again.");
   }
@@ -71,7 +78,7 @@ function syncControls() {
   language.disabled = !idle;
   clear.disabled = !idle || !transcript.value;
   save.disabled = !idle || !transcript.value.trim();
-  record.disabled = !modelReady || saving || (mode !== "idle" && mode !== "recording");
+  record.disabled = !modelReady || saving || mode === "finishing";
 }
 
 function setMode(value) {
@@ -79,7 +86,7 @@ function setMode(value) {
   recorder.dataset.state = value;
   const labels = {
     idle: ["Ready to record", "Start recording"],
-    connecting: ["Opening microphone", "Connecting…"],
+    connecting: ["Opening microphone", "Cancel"],
     recording: ["Recording", "Stop recording"],
     finishing: ["Finalizing transcript", "Finishing…"],
   };
@@ -128,6 +135,33 @@ function showPartial(text) {
   partial.hidden = !text;
 }
 
+async function openMicrophone(session) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  if (active !== session) {
+    stream.getTracks().forEach((track) => track.stop());
+    return;
+  }
+  session.stream = stream;
+  for (const track of stream.getTracks()) {
+    track.addEventListener("ended", () => endRecording(session, "Microphone access ended."));
+  }
+  await session.context.resume();
+  if (active === session) {
+    await session.context.audioWorklet.addModule(new URL("./pcm-worklet.js", import.meta.url));
+  }
+}
+
+function recordingError(session, error) {
+  const message = error.name === "NotAllowedError"
+    ? "Allow microphone access in your browser and try again."
+    : error.name === "NotFoundError"
+      ? "No microphone was found. Connect one and try again."
+      : error.message || "Could not access the microphone.";
+  endRecording(session, message);
+}
+
 async function startRecording() {
   if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === "undefined") {
     feedback("record-feedback", "Microphone recording requires a supported browser on HTTPS or localhost.", true);
@@ -150,35 +184,30 @@ async function startRecording() {
     if (!session.context.audioWorklet || session.context.sampleRate !== 16000) {
       throw new Error("This browser could not open a 16 kHz audio stream. Try a recent Chrome, Edge, or Firefox.");
     }
-    await session.context.resume();
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-    if (active !== session) {
-      stream.getTracks().forEach((track) => track.stop());
-      return;
-    }
-    session.stream = stream;
-    for (const track of stream.getTracks()) {
-      track.addEventListener("ended", () => endRecording(session, "Microphone access ended."));
-    }
-    await session.context.audioWorklet.addModule("/static/pcm-worklet.js");
+    if (!browserInference) await openMicrophone(session);
     if (active !== session) return;
 
     const socketUrl = new URL("/ws/transcribe", window.location.href);
     socketUrl.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-    const socket = new WebSocket(socketUrl);
+    const socket = openTranscription(socketUrl);
     session.socket = socket;
     socket.onopen = () => socket.send(JSON.stringify({ type: "start", language: language.value }));
-    socket.onmessage = ({ data }) => {
+    socket.onmessage = async ({ data }) => {
       if (active !== session) return;
       const event = JSON.parse(data);
       switch (event.type) {
+        case "loading":
+          byId("record-status").lastElementChild.textContent = "Loading speech model…";
+          break;
         case "ready":
           try {
-            beginCapture(session);
-          } catch {
-            endRecording(session, "The browser could not process microphone audio.");
+            if (browserInference) {
+              byId("record-status").lastElementChild.textContent = "Opening microphone";
+              await openMicrophone(session);
+            }
+            if (active === session) beginCapture(session);
+          } catch (error) {
+            recordingError(session, error);
           }
           break;
         case "partial":
@@ -202,12 +231,7 @@ async function startRecording() {
     socket.onerror = () => endRecording(session, "Could not connect to the live transcription service.");
     socket.onclose = () => endRecording(session, "The live connection ended. You can save the text already received.");
   } catch (error) {
-    const message = error.name === "NotAllowedError"
-      ? "Allow microphone access in your browser and try again."
-      : error.name === "NotFoundError"
-        ? "No microphone was found. Connect one and try again."
-        : error.message || "Could not access the microphone.";
-    endRecording(session, message);
+    recordingError(session, error);
   }
 }
 
@@ -251,6 +275,7 @@ function stopRecording() {
 
 record.addEventListener("click", () => {
   if (mode === "recording") stopRecording();
+  else if (mode === "connecting") endRecording(active, "Recording canceled.");
   else if (mode === "idle") startRecording();
 });
 window.addEventListener("pagehide", () => {
@@ -447,12 +472,14 @@ async function checkModel() {
   try {
     const service = await request("/health");
     modelReady = service.status === "ok";
-    if (modelReady) connection.title = "Faster-Whisper · " + service.model;
+    if (modelReady) connection.title = browserInference ? service.model : "Faster-Whisper · " + service.model;
   } catch {
     modelReady = false;
   }
   connection.dataset.ready = modelReady;
-  connection.lastElementChild.textContent = modelReady ? "Model ready" : "Model unavailable";
+  connection.lastElementChild.textContent = modelReady
+    ? (browserInference ? "Browser transcription" : "Model ready")
+    : "Service unavailable";
   syncControls();
 }
 
