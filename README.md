@@ -22,7 +22,7 @@ The Python app streams microphone audio to self-hosted Faster-Whisper. The brows
 3. Say “आज हमारी meeting दो बजे है। Please send me the project report before lunch.” Keep speaking for a few seconds to see an interim result.
 4. Stop, review the text, and save it with a title. Open the saved entry from **Transcript history** to edit or delete it.
 
-Whisper detects one primary language per decoding window. It can recognize both Hindi and English in a recording, but code-switching accuracy, transliteration, punctuation, and latency depend on the speaker, microphone, and CPU. Interim text can change until the window is finalized.
+Whisper detects one primary language per decoding window. A short pause when switching languages gives the model a new window. In testing, the smaller browser model sometimes rendered Hindi in English or Urdu script. Check the output before saving. Code-switching accuracy, punctuation, and latency depend on the speaker, microphone, and CPU. Interim text can change until the window is finalized.
 
 ## Run locally
 

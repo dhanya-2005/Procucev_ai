@@ -8,13 +8,35 @@ let modelPromise;
 
 function loadModel() {
   modelPromise ??= import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js")
-    .then(({ env, pipeline }) => {
+    .then(async ({ env, pipeline, LogitsProcessorList }) => {
       env.allowLocalModels = false;
       env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? 2 : 1;
-      return pipeline("automatic-speech-recognition", "onnx-community/whisper-base", {
+      const transcribe = await pipeline("automatic-speech-recognition", "onnx-community/whisper-base", {
         device: "wasm",
         dtype: "q8",
       });
+      const config = transcribe.model.generation_config;
+      const hindi = config.lang_to_id["<|hi|>"];
+      const english = config.lang_to_id["<|en|>"];
+      const prefix = new LogitsProcessorList();
+      // Decode Whisper's language token from the audio before the transcription task.
+      prefix.push(([tokens], logits) => {
+        const scores = logits.data;
+        const next = [
+          scores[hindi] >= scores[english] ? hindi : english,
+          config.task_to_id.transcribe,
+          config.no_timestamps_token_id,
+        ][tokens.length - 1];
+        if (next !== undefined) {
+          scores.fill(-Infinity);
+          scores[next] = 0;
+        }
+        return logits;
+      });
+      return { transcribe, auto: {
+        decoder_input_ids: [config.decoder_start_token_id],
+        logits_processor: prefix,
+      } };
     })
     .catch((error) => {
       modelPromise = undefined;
@@ -112,8 +134,8 @@ function handleRecording(port) {
           max_new_tokens: 12 + Math.round(12 * audio.length / RATE),
           no_repeat_ngram_size: 5,
         };
-        if (language) options.language = language;
-        const result = await model(audio, options);
+        const selection = language ? { language } : model.auto;
+        const result = await model.transcribe(audio, { ...options, ...selection });
         emit(final ? "final" : "partial", { text: result.text.trim().replace(/\ufffd+$/u, "") });
       }
       if (finishing) emit("done");
