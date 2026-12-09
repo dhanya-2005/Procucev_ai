@@ -43,7 +43,11 @@ docker run --rm -p 7860:7860 \
 
 ## Deploy to Hugging Face Spaces
 
-Create a **public Docker Space** and push this repository's files to the Space's Git remote. The README metadata and Dockerfile supply the app port and startup command. Wait for `/health` to return `{"status":"ok","model":"small"}`, then open the standalone HTTPS app to test the microphone. The initial model download may delay readiness.
+1. Create a **public** Hugging Face Space with the **Docker** SDK, a blank template, and **CPU Basic** hardware. [Create a Space](https://huggingface.co/new-space)
+2. In the Space, go to **Files → Add file → Create new file**. Name the file `Dockerfile`, paste the deployment file's entire contents, and commit. If the Space already has a `Dockerfile`, edit that file instead. This deployment file pulls a pinned revision of the public GitHub source. [Deployment Dockerfile](deploy/huggingface/Dockerfile)
+3. Wait for the Space to show **Running**. Open the standalone HTTPS app from **Embed this Space** so the browser can request microphone access. The initial model download may delay readiness. The standalone app's `/health` endpoint returns `{"status":"ok","model":"small"}` when it is ready.
+
+You can also push this repository's files directly to the Space's Git remote. The root README metadata and Dockerfile supply the app port and startup command.
 
 - **Persistent history** uses a PostgreSQL connection passed as the Space secret `DATABASE_URL`, or SQLite on a persistent disk. The default `sqlite:///data/voxnote.db` is useful for a demo. On an ephemeral Space filesystem it survives app restarts only when the underlying disk is retained.
 - **PostgreSQL URL** example, with the provider's credentials and TLS settings supplied through secrets: `postgresql://user:password@host/database?sslmode=require`. On first boot the app creates the table and index.
