@@ -11,7 +11,7 @@ RUN groupadd --gid 1000 voxnote \
     && chown -R voxnote:voxnote /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app ./app
+COPY --chown=voxnote:voxnote app ./app
 
 USER voxnote
 EXPOSE 7860
